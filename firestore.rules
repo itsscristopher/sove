@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Datos compartidos de la meta y la moneda
+    function validMeta() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['goal', 'currency', 'updated'])
+        && d.goal is number && d.goal >= 0 && d.goal < 1000000000000
+        && d.currency is string && d.currency.size() <= 4
+        && d.updated is number;
+    }
+
+    // Cada ingreso o gasto
+    function validMov() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['type', 'amount', 'reason', 'date', 'by', 'updated'])
+        && d.type in ['in', 'out']
+        && d.amount is number && d.amount > 0 && d.amount < 1000000000
+        && d.reason is string && d.reason.size() <= 120
+        && d.by is string && d.by.size() >= 1 && d.by.size() <= 40
+        && d.date is number && d.updated is number;
+    }
+
+    // El id del espacio es un código largo derivado de la contraseña compartida.
+    // Nadie puede listar los espacios: solo entra quien conoce el código.
+    match /spaces/{spaceId} {
+      allow get: if spaceId.size() >= 32;
+      allow list: if false;
+      allow create, update: if spaceId.size() >= 32 && spaceId.size() <= 64 && validMeta();
+      allow delete: if false;
+
+      match /movs/{movId} {
+        allow read, delete: if spaceId.size() >= 32;
+        allow create, update: if spaceId.size() >= 32 && validMov();
+      }
+    }
+  }
+}
